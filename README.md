@@ -111,6 +111,8 @@ Messages and `info` always use the canonical name. On install.sh and Homebrew, `
 
    Pass the tool's own commands as `*cli.Command` values after the args. `spine.Run` returns 0 on success, 1 when `check` finds an update or a command returns a `*cli.ExitError`, and 2 on any other error. The names `version`, `info`, `check` and `upgrade` are reserved, and `Run` returns 2 if a tool command uses one of them.
 
+   A wrapper tool that forwards a command line can mark its last arg `Variadic: true, Passthrough: true`. From that arg's first positional onward, every token is passed verbatim (`--`, `-h` and `--json` included), so only flags placed before it are parsed. A `--` before the arg is consumed. `Passthrough` is valid only on a variadic arg.
+
    Tests call `spine.Run` with a `spine.Env` that has fake streams or lookups. Fields left nil use the real process.
 
 4. Generate the installers and commit the output:

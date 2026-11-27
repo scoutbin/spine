@@ -10,7 +10,9 @@ import (
 // Precedence per flag: command line, then env var (via lookupEnv, may be
 // nil), then default. Global flags work before or after the command; local
 // flags only after their command. A string flag's value may not start with
-// "-" unless given as --flag=value; "--" ends flag parsing.
+// "-" unless given as --flag=value; "--" ends flag parsing. Once the first
+// positional of a Passthrough arg is reached, all remaining tokens are
+// positionals.
 func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Context, error) {
 	if err := r.validate(); err != nil {
 		return nil, err
@@ -21,16 +23,21 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 	given := map[string]string{}
 	var positional []string
 	selecting := true
+	verbatim := false
 
+	appendPositional := func(tok string) {
+		verbatim = passthroughAt(cmd, len(positional))
+		positional = append(positional, tok)
+	}
 	addPositional := func(tok string) error {
 		if !selecting {
-			positional = append(positional, tok)
+			appendPositional(tok)
 			return nil
 		}
 		selecting = false
 		sub := r.find(tok)
 		if sub == nil && len(r.Args) > 0 {
-			positional = append(positional, tok)
+			appendPositional(tok)
 			return nil
 		}
 		if sub == nil {
@@ -49,6 +56,8 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
 		switch {
+		case verbatim:
+			positional = append(positional, tok)
 		case tok == "--":
 			selecting = selecting && len(r.Args) == 0
 			for _, rest := range args[i+1:] {
@@ -121,6 +130,12 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 		return nil, usageErr(TooManyArgs, "unexpected argument %q", positional[len(cmd.Args)])
 	}
 	return ctx, nil
+}
+
+// passthroughAt reports whether the n-th positional of cmd starts a
+// passthrough arg.
+func passthroughAt(cmd *Command, n int) bool {
+	return n == len(cmd.Args)-1 && cmd.Args[n].Passthrough
 }
 
 func (r *Root) find(name string) *Command {
@@ -205,6 +220,9 @@ func (r *Root) validate() error {
 		}
 		optional := false
 		for i, a := range cmd.Args {
+			if a.Passthrough && !a.Variadic {
+				return fmt.Errorf("cli: command %q: passthrough arg <%s> must be variadic", cmd.Name, a.Name)
+			}
 			if a.Variadic && i != len(cmd.Args)-1 {
 				return fmt.Errorf("cli: command %q: variadic arg <%s> must be last", cmd.Name, a.Name)
 			}

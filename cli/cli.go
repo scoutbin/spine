@@ -24,12 +24,15 @@ type Flag struct {
 }
 
 // Arg is a positional argument. A Variadic arg takes every remaining
-// positional and must be the last arg of its command.
+// positional and must be the last arg of its command. A Passthrough arg, valid
+// only on a Variadic arg, takes every token from its first positional onward
+// verbatim, including "--" and flag-like tokens such as -h or --json.
 type Arg struct {
-	Name     string
-	Required bool
-	Variadic bool
-	Help     string
+	Name        string
+	Required    bool
+	Variadic    bool
+	Passthrough bool
+	Help        string
 }
 
 // Command declares one command. Required args must precede optional ones.

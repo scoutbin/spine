@@ -186,6 +186,61 @@ func TestParseRootArgs(t *testing.T) {
 	}
 }
 
+func TestParsePassthrough(t *testing.T) {
+	root := func() *cli.Root {
+		r := testRoot()
+		r.Commands = append(r.Commands,
+			&cli.Command{Name: "audit", Args: []cli.Arg{{Name: "command", Required: true, Variadic: true, Passthrough: true}}},
+			&cli.Command{Name: "plain", Args: []cli.Arg{{Name: "rest", Variadic: true}}},
+		)
+		return r
+	}
+	testcases := []struct {
+		name      string
+		args      []string
+		wantCmd   string
+		wantBools map[string]bool
+		wantArgs  []string
+		wantErr   cli.ErrorKind
+	}{
+		{name: "flags before command are parsed", args: []string{"audit", "--json", "npm", "ci"}, wantCmd: "audit", wantBools: map[string]bool{"json": true}, wantArgs: []string{"npm", "ci"}},
+		{name: "flag-like tokens after command pass through", args: []string{"audit", "npm", "ci", "--omit=dev", "-x"}, wantCmd: "audit", wantBools: map[string]bool{"json": false}, wantArgs: []string{"npm", "ci", "--omit=dev", "-x"}},
+		{name: "global help and json after command pass through", args: []string{"audit", "npm", "ci", "--omit=dev", "-h", "--help", "--json"}, wantCmd: "audit", wantBools: map[string]bool{"help": false, "json": false}, wantArgs: []string{"npm", "ci", "--omit=dev", "-h", "--help", "--json"}},
+		{name: "leading -- is consumed", args: []string{"audit", "--", "npm", "ci"}, wantCmd: "audit", wantArgs: []string{"npm", "ci"}},
+		{name: "leading -- still passes later flags through", args: []string{"audit", "--", "npm", "-h"}, wantCmd: "audit", wantBools: map[string]bool{"help": false}, wantArgs: []string{"npm", "-h"}},
+		{name: "-- after command is preserved", args: []string{"audit", "npm", "--", "x"}, wantCmd: "audit", wantArgs: []string{"npm", "--", "x"}},
+		{name: "help before command still applies", args: []string{"-h", "audit", "npm"}, wantCmd: "audit", wantBools: map[string]bool{"help": true}, wantArgs: []string{"npm"}},
+		{name: "required passthrough arg missing", args: []string{"audit", "--json"}, wantErr: cli.MissingArgs},
+		{name: "variadic without passthrough still parses flags", args: []string{"plain", "a", "--json", "b"}, wantCmd: "plain", wantBools: map[string]bool{"json": true}, wantArgs: []string{"a", "b"}},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, err := root().Parse(tc.args, nil)
+			if tc.wantErr != 0 {
+				var usage *cli.UsageError
+				if !errors.As(err, &usage) || usage.Kind != tc.wantErr {
+					t.Fatalf("err = %v, want UsageError kind %d", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if ctx.Command.Name != tc.wantCmd {
+				t.Errorf("command = %q, want %q", ctx.Command.Name, tc.wantCmd)
+			}
+			for name, want := range tc.wantBools {
+				if got := ctx.Bool(name); got != want {
+					t.Errorf("Bool(%q) = %v, want %v", name, got, want)
+				}
+			}
+			if !reflect.DeepEqual(ctx.Args(), tc.wantArgs) {
+				t.Errorf("Args() = %v, want %v", ctx.Args(), tc.wantArgs)
+			}
+		})
+	}
+}
+
 func TestParseKeepsRootAndSubcommandVersionApart(t *testing.T) {
 	testcases := []struct {
 		name string
@@ -252,6 +307,7 @@ func TestParseRejectsInvalidDefinitions(t *testing.T) {
 			r.Globals = append(r.Globals, cli.Flag{Name: "x", Kind: cli.KindBool, Default: "true"})
 		}},
 		{"variadic arg not last", func(r *cli.Root) { r.Commands[2].Args = []cli.Arg{{Name: "a", Variadic: true}, {Name: "b"}} }},
+		{"passthrough without variadic", func(r *cli.Root) { r.Commands[2].Args = []cli.Arg{{Name: "a", Passthrough: true}} }},
 		{"required after optional", func(r *cli.Root) { r.Commands[2].Args = []cli.Arg{{Name: "a"}, {Name: "b", Required: true}} }},
 	}
 	for _, tc := range testcases {
