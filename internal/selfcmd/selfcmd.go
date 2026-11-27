@@ -83,13 +83,17 @@ func (a *App) Run(args []string, cmds ...*cli.Command) int {
 }
 
 // Commands returns the built-in commands.
+// builtinGroup lists the built-in commands apart from the tool's own in help.
+const builtinGroup = "General commands"
+
 func (a *App) Commands() []*cli.Command {
 	return []*cli.Command{
-		{Name: "version", Summary: "Print version, commit, build time and OS/arch", Run: a.version},
-		{Name: "info", Summary: "Print executable path, install channel and version", Run: a.info},
-		{Name: "check", Summary: "Check for a newer release (exit 1 if one is available)", Run: a.check},
+		{Name: "version", Group: builtinGroup, Summary: "Print version, commit, build time and OS/arch", Run: a.version},
+		{Name: "info", Group: builtinGroup, Summary: "Print executable path, install channel and version", Run: a.info},
+		{Name: "check", Group: builtinGroup, Summary: "Check for a newer release (exit 1 if one is available)", Run: a.check},
 		{
 			Name:    "upgrade",
+			Group:   builtinGroup,
 			Summary: "Upgrade to the latest release using the method matching how " + a.Tool.Name + " was installed",
 			Flags:   []cli.Flag{{Name: "version", Kind: cli.KindString, Help: "Upgrade or downgrade to this release tag (install.sh installs only)"}},
 			Run:     a.upgrade,

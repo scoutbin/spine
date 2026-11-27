@@ -39,9 +39,12 @@ type Arg struct {
 type Command struct {
 	Name    string
 	Summary string
-	Flags   []Flag
-	Args    []Arg
-	Run     func(*Context) error
+	// Group is the title of the root help section the command is listed
+	// under. Ungrouped commands are listed first, under "Commands".
+	Group string
+	Flags []Flag
+	Args  []Arg
+	Run   func(*Context) error
 }
 
 // Root is the top-level command. Globals are accepted before or after the

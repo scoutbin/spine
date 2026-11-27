@@ -47,19 +47,23 @@ func (r *Root) HelpText(cmd *Command) string {
 
 	isRoot := cmd == &r.Command
 	local := cmd.Flags
-	var commands [][2]string
+	var commands []section
 	if isRoot {
 		local = r.Flags
-		for _, c := range append(append([]*Command{}, r.Commands...), helpCommand) {
-			commands = append(commands, [2]string{c.Name, c.Summary})
-		}
+		commands = r.commandSections()
 	}
 	var args [][2]string
 	for _, a := range cmd.Args {
 		args = append(args, [2]string{argLabel(a), a.Help})
 	}
 
-	writeSection(&b, "Commands", commands)
+	width := 0
+	for _, sec := range commands {
+		width = max(width, rowWidth(sec.rows))
+	}
+	for _, sec := range commands {
+		writeRows(&b, sec.title, sec.rows, width)
+	}
 	writeSection(&b, "Arguments", args)
 	writeSection(&b, "Flags", flagRows(local))
 	writeSection(&b, "Global flags", flagRows(r.GlobalFlags()))
@@ -166,13 +170,48 @@ func flagRows(flags []Flag) [][2]string {
 }
 
 // writeSection writes an aligned two-column section, skipping empty ones.
-func writeSection(b *strings.Builder, title string, rows [][2]string) {
-	if len(rows) == 0 {
-		return
+type section struct {
+	title string
+	rows  [][2]string
+}
+
+// commandSections groups the root's commands for help: ungrouped commands
+// first, then each group in order of first appearance. The help command
+// joins the last section, next to the built-in commands that groups hold.
+func (r *Root) commandSections() []section {
+	sections := []section{{title: "Commands"}}
+	index := map[string]int{"": 0}
+	for _, c := range r.Commands {
+		i, ok := index[c.Group]
+		if !ok {
+			i = len(sections)
+			index[c.Group] = i
+			sections = append(sections, section{title: c.Group})
+		}
+		sections[i].rows = append(sections[i].rows, [2]string{c.Name, c.Summary})
 	}
+	last := &sections[len(sections)-1]
+	last.rows = append(last.rows, [2]string{helpCommand.Name, helpCommand.Summary})
+	return sections
+}
+
+func rowWidth(rows [][2]string) int {
 	width := 0
 	for _, row := range rows {
 		width = max(width, len(row[0]))
+	}
+	return width
+}
+
+func writeSection(b *strings.Builder, title string, rows [][2]string) {
+	writeRows(b, title, rows, rowWidth(rows))
+}
+
+// writeRows writes a titled two-column section with the first column padded
+// to width.
+func writeRows(b *strings.Builder, title string, rows [][2]string, width int) {
+	if len(rows) == 0 {
+		return
 	}
 	fmt.Fprintf(b, "\n%s:\n", title)
 	for _, row := range rows {

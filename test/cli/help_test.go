@@ -150,6 +150,37 @@ Run 'app help <command>' for more information on a command.
 `,
 		},
 		{
+			name: "root with grouped commands",
+			target: func(r *cli.Root) *cli.Command {
+				r.Commands[0].Group = "General commands"
+				r.Commands[1].Group = "General commands"
+				return &r.Command
+			},
+			want: `Test app
+
+Usage:
+  app [command] [flags]
+
+Commands:
+  greet    Greet someone
+
+General commands:
+  version  Print version details
+  upgrade  Upgrade app
+  help     Show help for the program or a command
+
+Flags:
+      --version  Print the version
+
+Global flags:
+  -h, --help      Show help
+      --json      Output JSON
+      --no-color  Disable color (env NO_COLOR)
+
+Run 'app help <command>' for more information on a command.
+`,
+		},
+		{
 			name:   "command with flags and no args",
 			target: func(r *cli.Root) *cli.Command { return r.Commands[1] },
 			want: `Upgrade app

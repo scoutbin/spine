@@ -223,7 +223,7 @@ Both installers read these variables. `NAME` is the upper-cased tool name.
 | `NAME_DOWNLOAD_BASE_URL` | GitHub                      | `install.sh` only. Mirror for assets, starting with `https://` or `file://`. Requires `NAME_VERSION` |
 | `NAME_GITHUB_TOKEN`      | none                        | Token for the release lookup. It is sent only to `api.github.com`, not with downloads                |
 
-The installed binary has these built-in commands:
+The installed binary has these built-in commands. Help lists them, with `help`, under "General commands", after the tool's own commands. A tool command can set `cli.Command.Group` to list it under another heading.
 
 - `version` prints `<name> <version> (commit <c>, built <date>, <os>/<arch>)`. `--json` prints `version`, `commit`, `build_time`, `os` and `arch`. The root `--version` flag is also available.
 - `info` prints the executable path, the channel (`install.sh`, `npm`, `homebrew` or `unknown`) and the version. `--json` uses the keys `path`, `channel` and `version`. On npm installs the path is `.../node_modules/<pkg>/<tool>.exe`.
