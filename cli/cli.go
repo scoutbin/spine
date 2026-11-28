@@ -59,6 +59,12 @@ type Root struct {
 	Command
 	Globals  []Flag
 	Commands []*Command
+
+	// OnUsageError, when set, replaces the stderr message Execute prints for
+	// a *UsageError; the exit code stays 2. json reports whether a --json flag
+	// precedes any "--" on the command line, even when parsing failed before
+	// reaching it.
+	OnUsageError func(err *UsageError, json bool)
 }
 
 var helpFlag = Flag{Name: "help", Short: "h", Kind: KindBool, Help: "Show help"}

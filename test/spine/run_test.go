@@ -167,3 +167,22 @@ func TestRunWithDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestRunUsageErrorHook(t *testing.T) {
+	var gotJSON bool
+	var gotMsg string
+	var stdout, stderr bytes.Buffer
+	env := spine.Env{
+		Stdout: &stdout, Stderr: &stderr,
+		LookupEnv: func(string) (string, bool) { return "", false },
+		OnUsageError: func(err *cli.UsageError, json bool) {
+			gotJSON, gotMsg = json, err.Msg
+		},
+	}
+
+	code := spine.Run(testutil.Tool(), env, []string{"--json", "--bogus"})
+
+	if code != 2 || !gotJSON || gotMsg != "unknown flag --bogus" || stderr.Len() != 0 {
+		t.Errorf("code=%d json=%v msg=%q stderr=%q", code, gotJSON, gotMsg, stderr.String())
+	}
+}

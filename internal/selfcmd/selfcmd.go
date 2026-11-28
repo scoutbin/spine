@@ -24,8 +24,9 @@ type App struct {
 	Detect         func(jsonOutput, noColor bool) term.Mode
 	Executable     func() (string, error)
 	EvalSymlinks   func(string) (string, error)
-	GitHub         release.Client // its Tool is set from App.Tool
-	Default        *cli.Command   // action of the bare command; nil shows help
+	GitHub         release.Client                       // its Tool is set from App.Tool
+	Default        *cli.Command                         // action of the bare command; nil shows help
+	OnUsageError   func(err *cli.UsageError, json bool) // replaces the stderr usage message when set
 }
 
 // Run executes args as the tool: the built-in commands plus cmds. It returns
@@ -58,6 +59,8 @@ func (a *App) Run(args []string, cmds ...*cli.Command) int {
 			{Name: "no-color", Kind: cli.KindBool, Env: "NO_COLOR", Help: "Disable colored output"},
 		},
 		Commands: append(builtins, cmds...),
+
+		OnUsageError: a.OnUsageError,
 	}
 	root.Run = func(ctx *cli.Context) error {
 		if ctx.Bool("version") {

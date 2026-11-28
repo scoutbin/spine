@@ -115,6 +115,8 @@ Messages and `info` always use the canonical name. On install.sh and Homebrew, `
 
    A flag of `cli.KindStrings` is repeatable: `--lang go --lang python` collects every value in order, read with `ctx.Strings("lang")`. It has no `Default` or `Env`, and is empty when absent. Help shows it as `--lang <value>...`.
 
+   To render usage errors yourself, set `spine.Env.OnUsageError` (`func(err *cli.UsageError, json bool)`). It replaces the stderr message for parse-level usage errors and the exit code stays 2. `json` is true when a `--json` or `--json=true` token appears before any `--`, scanned from the raw args, so it works when parsing failed before reaching the flag.
+
    Tests call `spine.Run` with a `spine.Env` that has fake streams or lookups. Fields left nil use the real process.
 
 4. Generate the installers and commit the output:

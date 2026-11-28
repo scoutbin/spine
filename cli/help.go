@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -80,11 +81,11 @@ func (r *Root) HelpText(cmd *Command) string {
 func (r *Root) Execute(args []string, lookupEnv func(string) (string, bool), stdout, stderr io.Writer) int {
 	ctx, err := r.Parse(args, lookupEnv)
 	if err != nil {
-		return r.fail(stderr, err)
+		return r.fail(stderr, args, err)
 	}
 	target, ok, err := r.HelpTarget(ctx)
 	if err != nil {
-		return r.fail(stderr, err)
+		return r.fail(stderr, args, err)
 	}
 	if !ok && ctx.Command.Run == nil {
 		target, ok = ctx.Command, true
@@ -94,22 +95,46 @@ func (r *Root) Execute(args []string, lookupEnv func(string) (string, bool), std
 		return 0
 	}
 	if err := ctx.Command.Run(ctx); err != nil {
-		return r.fail(stderr, err)
+		return r.fail(stderr, args, err)
 	}
 	return 0
 }
 
-func (r *Root) fail(stderr io.Writer, err error) int {
+func (r *Root) fail(stderr io.Writer, args []string, err error) int {
 	var exit *ExitError
 	if errors.As(err, &exit) {
 		return exit.Code
 	}
-	fmt.Fprintf(stderr, "error: %s\n", err)
 	var usage *UsageError
-	if errors.As(err, &usage) {
+	isUsage := errors.As(err, &usage)
+	if isUsage && r.OnUsageError != nil {
+		r.OnUsageError(usage, hasJSONFlag(args))
+		return 2
+	}
+	fmt.Fprintf(stderr, "error: %s\n", err)
+	if isUsage {
 		fmt.Fprintf(stderr, "Run '%s help' for usage.\n", r.Name)
 	}
 	return 2
+}
+
+// hasJSONFlag scans raw args for --json (or --json=<true value>) before any
+// "--". It ignores the parse state, so a flag value spelled --json is also
+// seen; that only matters for a failing command line.
+func hasJSONFlag(args []string) bool {
+	found := false
+	for _, tok := range args {
+		if tok == "--" {
+			break
+		}
+		if tok == "--json" {
+			found = true
+		} else if v, ok := strings.CutPrefix(tok, "--json="); ok {
+			b, err := strconv.ParseBool(v)
+			found = err == nil && b
+		}
+	}
+	return found
 }
 
 func (r *Root) usage(cmd *Command) string {

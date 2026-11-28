@@ -23,6 +23,11 @@ type Env struct {
 	EvalSymlinks   func(string) (string, error)
 	Detect         func(jsonOutput, noColor bool) term.Mode
 
+	// OnUsageError, when set, renders parse-level usage errors instead of the
+	// default stderr message. json reports whether --json was given before
+	// any "--". The exit code stays 2.
+	OnUsageError func(err *cli.UsageError, json bool)
+
 	// Test overrides for the release lookup and download. The zero values
 	// target GitHub with http.DefaultClient.
 	HTTP         *http.Client
@@ -61,6 +66,7 @@ func RunWithDefault(t Tool, env Env, args []string, def *cli.Command, cmds ...*c
 	env = withOSDefaults(env)
 	app := &selfcmd.App{
 		Default:      def,
+		OnUsageError: env.OnUsageError,
 		Tool:         t,
 		Stdout:       env.Stdout,
 		Stderr:       env.Stderr,
