@@ -9,11 +9,14 @@ type Kind int
 const (
 	KindBool Kind = iota
 	KindString
+	KindStrings
 )
 
-// Flag is a bool or string flag. Default applies to string flags only; bool
-// flags default to false. A bool Env fallback counts as set when the variable
-// is non-empty (no-color.org); a string Env fallback is used when non-empty.
+// Flag is a bool, string or repeatable string flag. Default applies to string
+// flags only; bool flags default to false. A bool Env fallback counts as set
+// when the variable is non-empty (no-color.org); a string Env fallback is used
+// when non-empty. A KindStrings flag collects every occurrence in order and
+// supports neither Default nor Env; it is empty when absent.
 type Flag struct {
 	Name    string // long name without dashes
 	Short   string // optional single letter without dash
@@ -69,6 +72,7 @@ func (r *Root) GlobalFlags() []Flag {
 type Context struct {
 	Command    *Command
 	values     map[string]string
+	lists      map[string][]string
 	kinds      map[string]Kind
 	positional []string
 	commands   []string
@@ -84,6 +88,13 @@ func (c *Context) Bool(name string) bool {
 func (c *Context) String(name string) string {
 	c.mustHave(name, KindString)
 	return c.values[name]
+}
+
+// Strings returns every value of a repeatable flag in command-line order, or
+// nil when it was not given. It panics on an unknown or non-repeatable flag.
+func (c *Context) Strings(name string) []string {
+	c.mustHave(name, KindStrings)
+	return c.lists[name]
 }
 
 // Args returns the positional arguments.

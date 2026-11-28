@@ -150,8 +150,11 @@ func flagRows(flags []Flag) [][2]string {
 		if f.Short != "" {
 			label = "-" + f.Short + ", --" + f.Name
 		}
-		if f.Kind == KindString {
+		switch f.Kind {
+		case KindString:
 			label += " <value>"
+		case KindStrings:
+			label += " <value>..."
 		}
 		var notes []string
 		if f.Kind == KindString && f.Default != "" {

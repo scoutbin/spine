@@ -113,6 +113,8 @@ Messages and `info` always use the canonical name. On install.sh and Homebrew, `
 
    A wrapper tool that forwards a command line can mark its last arg `Variadic: true, Passthrough: true`. From that arg's first positional onward, every token is passed verbatim (`--`, `-h` and `--json` included), so only flags placed before it are parsed. A `--` before the arg is consumed. `Passthrough` is valid only on a variadic arg.
 
+   A flag of `cli.KindStrings` is repeatable: `--lang go --lang python` collects every value in order, read with `ctx.Strings("lang")`. It has no `Default` or `Env`, and is empty when absent. Help shows it as `--lang <value>...`.
+
    Tests call `spine.Run` with a `spine.Env` that has fake streams or lookups. Fields left nil use the real process.
 
 4. Generate the installers and commit the output:

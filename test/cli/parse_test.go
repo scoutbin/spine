@@ -303,6 +303,12 @@ func TestParseRejectsInvalidDefinitions(t *testing.T) {
 		{"shadowing built-in help", func(r *cli.Root) { r.Globals = append(r.Globals, cli.Flag{Name: "help", Kind: cli.KindBool}) }},
 		{"duplicate short", func(r *cli.Root) { r.Globals = append(r.Globals, cli.Flag{Name: "x", Short: "h", Kind: cli.KindBool}) }},
 		{"multi-letter short", func(r *cli.Root) { r.Globals = append(r.Globals, cli.Flag{Name: "x", Short: "xy", Kind: cli.KindBool}) }},
+		{"repeatable with default", func(r *cli.Root) {
+			r.Globals = append(r.Globals, cli.Flag{Name: "x", Kind: cli.KindStrings, Default: "a"})
+		}},
+		{"repeatable with env", func(r *cli.Root) {
+			r.Globals = append(r.Globals, cli.Flag{Name: "x", Kind: cli.KindStrings, Env: "X"})
+		}},
 		{"bool with default", func(r *cli.Root) {
 			r.Globals = append(r.Globals, cli.Flag{Name: "x", Kind: cli.KindBool, Default: "true"})
 		}},

@@ -21,6 +21,7 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 	cmd := &r.Command
 	scope := scopeOf(r.GlobalFlags(), r.Flags)
 	given := map[string]string{}
+	lists := map[string][]string{}
 	var positional []string
 	selecting := true
 	verbatim := false
@@ -94,6 +95,9 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 				val = strconv.FormatBool(b)
 			}
 			given[f.Name] = val
+			if f.Kind == KindStrings {
+				lists[f.Name] = append(lists[f.Name], val)
+			}
 		default:
 			if err := addPositional(tok); err != nil {
 				return nil, err
@@ -104,6 +108,7 @@ func (r *Root) Parse(args []string, lookupEnv func(string) (string, bool)) (*Con
 	ctx := &Context{
 		Command:    cmd,
 		values:     make(map[string]string, len(scope)),
+		lists:      lists,
 		kinds:      make(map[string]Kind, len(scope)),
 		positional: positional,
 		commands:   r.commandNames(),
@@ -216,6 +221,9 @@ func (r *Root) validate() error {
 			shorts[f.Short] = true
 			if f.Kind == KindBool && f.Default != "" {
 				return fmt.Errorf("cli: flag --%s: bool flags cannot have a default", f.Name)
+			}
+			if f.Kind == KindStrings && (f.Default != "" || f.Env != "") {
+				return fmt.Errorf("cli: flag --%s: repeatable flags cannot have a default or env", f.Name)
 			}
 		}
 		optional := false
