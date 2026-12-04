@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>{% xml .Channels.Chocolatey.ID %}</id>
+    <version>{% xml .Version %}</version>
+    <title>{% xml .Name %}</title>
+    <authors>{% xml .PackageOwner %}</authors>
+    <projectUrl>{% xml (printf "https://github.com/%s" .Repo) %}</projectUrl>
+    <packageSourceUrl>{% xml (printf "https://github.com/%s" .Repo) %}</packageSourceUrl>
+    <projectSourceUrl>{% xml (printf "https://github.com/%s" .Repo) %}</projectSourceUrl>
+    <licenseUrl>{% xml (printf "https://github.com/%s/blob/%s/LICENSE" .Repo .Tag) %}</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <releaseNotes>{% xml (printf "https://github.com/%s/releases/tag/%s" .Repo .Tag) %}</releaseNotes>
+    <tags>{% xml .Name %} cli</tags>
+    <summary>{% xml .Summary %}</summary>
+    <description>{% xml .Summary %}</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

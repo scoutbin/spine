@@ -59,21 +59,25 @@ func run(t *testing.T, tc testcase) {
 func TestManifest(t *testing.T) {
 	// Changing the emitted keys or values means bumping devcmd.Contract.
 	const (
-		full = "contract=2\nname=demo\n" +
+		full = "contract=3\nname=demo\n" +
 			"homebrew=true\nhomebrew_tap=scoutbin/homebrew-tap\nhomebrew_formula=scoutbin/tap/demo\n" +
 			"npm=true\nnpm_package=@scoutbin/demo\n" +
+			"chocolatey=true\nchocolatey_id=scoutbin-demo\n" +
 			"action=true\n"
-		homebrewOnly = "contract=2\nname=demo\n" +
+		homebrewOnly = "contract=3\nname=demo\n" +
 			"homebrew=true\nhomebrew_tap=scoutbin/homebrew-tap\nhomebrew_formula=scoutbin/tap/demo\n" +
 			"npm=false\nnpm_package=\n" +
+			"chocolatey=false\nchocolatey_id=\n" +
 			"action=false\n"
-		npmOnly = "contract=2\nname=demo\n" +
+		npmOnly = "contract=3\nname=demo\n" +
 			"homebrew=false\nhomebrew_tap=\nhomebrew_formula=\n" +
 			"npm=true\nnpm_package=@scoutbin/demo\n" +
+			"chocolatey=false\nchocolatey_id=\n" +
 			"action=false\n"
-		minimal = "contract=2\nname=demo\n" +
+		minimal = "contract=3\nname=demo\n" +
 			"homebrew=false\nhomebrew_tap=\nhomebrew_formula=\n" +
 			"npm=false\nnpm_package=\n" +
+			"chocolatey=false\nchocolatey_id=\n" +
 			"action=false\n"
 	)
 	testcases := []testcase{
@@ -280,6 +284,8 @@ func TestPackage(t *testing.T) {
 		{name: "npm base url replaces the release URL", args: []string{"package", "npm", "--tag", "v1.2.3", "--base-url", "http://127.0.0.1:8080/"}, wantPath: "dist/packages/npm/install.js", wantHas: []string{`const RELEASE_URL = "http://127.0.0.1:8080";`}},
 		{name: "npm unknown prerelease", args: []string{"package", "npm", "--tag", "v1.2.3-nightly.1"}, wantCode: 2, stderrHas: "unknown prerelease"},
 		{name: "npm archive missing from the checksums", checksums: testutil.ChecksumsWithout(testutil.Checksums("v1.2.3"), "windows_arm64"), args: []string{"package", "npm", "--tag", "v1.2.3"}, wantCode: 2, stderrHas: "no checksum listed for demo_1.2.3_windows_arm64.zip"},
+		{name: "chocolatey renders the nuspec", args: []string{"package", "chocolatey", "--tag", "v1.2.3"}, wantPath: "dist/packages/chocolatey/scoutbin-demo.nuspec", wantHas: []string{"<id>scoutbin-demo</id>", "<version>1.2.3</version>"}},
+		{name: "chocolatey renders the install script", args: []string{"package", "chocolatey", "--tag", "v1.2.3"}, wantPath: "dist/packages/chocolatey/tools/chocolateyinstall.ps1", wantHas: []string{"$checksum = '" + fmt.Sprintf("%064x", 5) + "'"}},
 		{name: "missing checksums file", checksums: noChecksums, args: []string{"package", "homebrew", "--tag", "v1.2.3"}, wantCode: 2, stderrHas: "checksums.txt"},
 		{name: "archive missing from the checksums", checksums: testutil.ChecksumsWithout(testutil.Checksums("v1.2.3"), "linux_arm64"), args: []string{"package", "homebrew", "--tag", "v1.2.3"}, wantCode: 2, stderrHas: "no checksum listed for demo_1.2.3_linux_arm64.tar.gz"},
 		{name: "rc tag", args: []string{"package", "homebrew", "--tag", "v1.2.3-rc.1"}, wantCode: 2, stderrHas: "Homebrew carries stable releases only"},

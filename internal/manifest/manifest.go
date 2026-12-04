@@ -51,7 +51,7 @@ type Npm struct {
 	Package string `json:"package"`
 }
 
-// Chocolatey configures the Chocolatey channel. It is accepted in the schema but not used yet.
+// Chocolatey configures the Chocolatey channel; ID is the package id on the community repository.
 type Chocolatey struct {
 	ID string `json:"id"`
 }

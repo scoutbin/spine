@@ -9,8 +9,7 @@ This covers releasing a tool that calls spine's reusable workflows, upgrading sp
 - `.github/workflows/ci.yml` and `.github/workflows/release.yml`, shown below.
 - `HOMEBREW_TAP_APP_CLIENT_ID` as a repository variable and `HOMEBREW_TAP_APP_PRIVATE_KEY` as a repository secret, if `channels.homebrew.tap` is set. They are needed only for a publish of a stable tag. Dry runs do not use them. See [Homebrew](#homebrew).
 - A trusted publisher on npmjs.com for the package, if `channels.npm.package` is set. See [npm](#npm).
-
-Chocolatey is not wired. `channels.chocolatey.id` is validated, but no job uses it and no secret is needed for it.
+- `CHOCOLATEY_API_KEY` as a repository secret, if `channels.chocolatey.id` is set. It is needed only for a publish of a stable tag. See [Chocolatey](#chocolatey).
 
 The release jobs do not use GitHub environments, so no environment protection rules are needed.
 
@@ -63,6 +62,7 @@ jobs:
       homebrew-tap-app-client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
     secrets:
       homebrew-tap-app-private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+      chocolatey-api-key: ${{ secrets.CHOCOLATEY_API_KEY }}
 ```
 
 Why the caller looks like this:
@@ -133,7 +133,7 @@ Every release tag, prereleases included, needs a section in `CHANGELOG.md`. `res
    gh workflow run release.yml -f tag=vX.Y.Z -f publish=false
    ```
 
-   The dry run reads the manifest, checks the contract and checks that `CHANGELOG.md` has a section for the tag. It runs `go test ./...` and builds the archives and `checksums.txt`. It checks the checksums, and checks that there are six archives plus the checksum file. For stable tags it renders the Homebrew formula and runs `ruby -c` on it. It renders the npm package. It creates no release, pushes nothing and needs no secret. It uploads the built files as a workflow artifact.
+   The dry run reads the manifest, checks the contract and checks that `CHANGELOG.md` has a section for the tag. It runs `go test ./...` and builds the archives and `checksums.txt`. It checks the checksums, and checks that there are six archives plus the checksum file. For stable tags it renders the Homebrew formula and runs `ruby -c` on it, and renders the Chocolatey package and checks that its nuspec is well-formed XML. It renders the npm package. It creates no release, pushes nothing and needs no secret. It uploads the built files as a workflow artifact.
 
 3. Publish the same tag.
 
@@ -158,6 +158,7 @@ Every release tag, prereleases included, needs a section in `CHANGELOG.md`. `res
 - A draft release is completed in place. The release job deletes assets that are not fully uploaded, uploads the missing ones, and fails if an uploaded asset differs from the build.
 - A published release is accepted if every asset is byte-identical to the build, and nothing is changed. If a published release is missing assets, the job fails and does not modify the release.
 - The Homebrew job exits without a push when the tap already has the same `version` line.
+- The Chocolatey job treats a 409 Conflict from the community repository as already pushed. A version still in moderation accepts the same push again.
 - The npm job skips the publish when that version is already on npm. It still reconciles the dist-tags.
 - Release notes are set only when the release is created. A re-run does not change the body of an existing draft or published release.
 
@@ -191,6 +192,26 @@ brew audit --strict --online local/check/<name>
 ```
 
 Run these from a checkout of the tool at `vX.Y.Z`. `--online` checks the download URLs, so the release must be public.
+
+## Chocolatey
+
+Chocolatey is enabled by `channels.chocolatey.id` in `spine.json`. The package is rendered at release time and pushed to the community repository. It is not committed to the tool repository, and no extra repository is needed.
+
+Only stable tags are pushed. For a prerelease tag the Chocolatey job is skipped.
+
+The package contains `<id>.nuspec` and `tools/chocolateyinstall.ps1`. The install script downloads the Windows release archive for the machine's architecture from the GitHub release, verifies it against the SHA-256 from `checksums.txt`, and unpacks it into the package directory. Chocolatey creates the shims. The nuspec uses `summary` as both summary and description, and links the license as `LICENSE` at the tag.
+
+The job runs on Windows, because `choco pack` and `choco push` do. It runs after the release job, because the package downloads the archives at install time.
+
+Every new version goes through moderation on the community repository before users can install it. A first package can take several days.
+
+Set up the API key once:
+
+1. Create an account on community.chocolatey.org for the package owner.
+2. Copy the API key from the account page.
+3. In each tool repository, add it as the repository secret `CHOCOLATEY_API_KEY`.
+
+CI packs the example tool, installs it with `choco install` from a local source with the archives on disk, runs both commands, and uninstalls it.
 
 ## npm
 
@@ -304,7 +325,7 @@ spine is not tagged or released. Tools consume a commit: a Go pseudo-version fro
 
 Run `ci.yml` from the Actions tab on the commit a tool will pin. It is the only workflow that runs the installer, Homebrew, npm, pnpm and action suites.
 
-When the dev CLI output or the `spine.json` schema changes incompatibly, raise `Contract` in `internal/devcmd` and set `SPINE_CONTRACT` to the same value in `go-ci.yml` and `go-release.yml`, in the same change. The value is `2` at the time of writing.
+When the dev CLI output or the `spine.json` schema changes incompatibly, raise `Contract` in `internal/devcmd` and set `SPINE_CONTRACT` to the same value in `go-ci.yml` and `go-release.yml`, in the same change. The value is `3` at the time of writing.
 
 ## Private repositories
 

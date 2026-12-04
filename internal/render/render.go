@@ -42,6 +42,8 @@ var funcs = template.FuncMap{
 	"yaml":       yaml,
 	"ruby":       ruby,
 	"js":         js,
+	"xml":        xmlText,
+	"ps":         psQuote,
 	"join":       strings.Join,
 	"trimPrefix": strings.TrimPrefix,
 }

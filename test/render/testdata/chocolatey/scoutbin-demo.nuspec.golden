@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>scoutbin-demo</id>
+    <version>1.2.3</version>
+    <title>demo</title>
+    <authors>scoutbin</authors>
+    <projectUrl>https://github.com/scoutbin/demo</projectUrl>
+    <packageSourceUrl>https://github.com/scoutbin/demo</packageSourceUrl>
+    <projectSourceUrl>https://github.com/scoutbin/demo</projectSourceUrl>
+    <licenseUrl>https://github.com/scoutbin/demo/blob/v1.2.3/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <releaseNotes>https://github.com/scoutbin/demo/releases/tag/v1.2.3</releaseNotes>
+    <tags>demo cli</tags>
+    <summary>Demonstrate the spine</summary>
+    <description>Demonstrate the spine</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

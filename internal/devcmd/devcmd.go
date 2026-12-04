@@ -30,7 +30,7 @@ import (
 // Contract is the version of the dev CLI outputs and the spine.json schema that
 // the reusable workflows depend on. Raise it on any incompatible change to
 // either; each workflow hardcodes the value it expects.
-const Contract = 2
+const Contract = 3
 
 const changelogFile = "CHANGELOG.md"
 
@@ -61,6 +61,8 @@ func manifestCommand(stdout io.Writer) *cli.Command {
 				"homebrew_formula", tool.HomebrewFormula(),
 				"npm", enabled(tool.Channels.Npm.Package),
 				"npm_package", tool.Channels.Npm.Package,
+				"chocolatey", enabled(tool.Channels.Chocolatey.ID),
+				"chocolatey_id", tool.Channels.Chocolatey.ID,
 				"action", fmt.Sprint(tool.Channels.Action),
 			)
 		},
@@ -137,8 +139,9 @@ func genCommand() *cli.Command {
 
 // packagers renders the package of each channel that has a release-time package.
 var packagers = map[string]func(manifest.Tool, render.Release) ([]render.File, error){
-	"homebrew": render.Homebrew,
-	"npm":      render.Npm,
+	"chocolatey": render.Chocolatey,
+	"homebrew":   render.Homebrew,
+	"npm":        render.Npm,
 }
 
 // packageDocs lists the files of the tool repository, relative to the working

@@ -21,12 +21,15 @@ on:
       homebrew-tap-app-private-key:
         description: Private key of the GitHub App named by homebrew-tap-app-client-id. Required when the homebrew channel publishes
         required: false
+      chocolatey-api-key:
+        description: Chocolatey community repository API key of the package owner. Required when the chocolatey channel publishes
+        required: false
 
 permissions:
   contents: read
 
 env:
-  SPINE_CONTRACT: "2"
+  SPINE_CONTRACT: "3"
   TAG: ${{ inputs.tag }}
 
 jobs:
@@ -40,6 +43,8 @@ jobs:
       homebrew: ${{ steps.manifest.outputs.homebrew }}
       homebrew_tap: ${{ steps.manifest.outputs.homebrew_tap }}
       npm: ${{ steps.manifest.outputs.npm }}
+      chocolatey: ${{ steps.manifest.outputs.chocolatey }}
+      chocolatey_id: ${{ steps.manifest.outputs.chocolatey_id }}
       track: ${{ steps.classify.outputs.track }}
       prerelease: ${{ steps.classify.outputs.prerelease }}
       dist_tag: ${{ steps.classify.outputs.dist_tag }}
@@ -104,6 +109,12 @@ jobs:
         run: |
           [ -n "$TAP_APP_CLIENT_ID" ] || { echo "::error::The homebrew-tap-app-client-id input is not set"; exit 1; }
           [ -n "$TAP_APP_PRIVATE_KEY" ] || { echo "::error::The homebrew-tap-app-private-key secret is not set"; exit 1; }
+      - name: Require the Chocolatey API key
+        if: ${{ inputs.publish && steps.manifest.outputs.chocolatey == 'true' && steps.classify.outputs.track == 'stable' }}
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.chocolatey-api-key }}
+        run: |
+          [ -n "$CHOCOLATEY_API_KEY" ] || { echo "::error::The chocolatey-api-key secret is not set"; exit 1; }
       - name: Refuse an already published release
         if: inputs.publish
         env:
@@ -157,6 +168,15 @@ jobs:
           set -eu
           go tool spine package homebrew --tag "$TAG" --out "$RUNNER_TEMP/packages"
           ruby -c "$RUNNER_TEMP/packages/homebrew/$NAME.rb"
+      # Chocolatey carries stable releases only and rejects every other track.
+      - name: Dry-run the Chocolatey package
+        if: ${{ needs.resolve.outputs.chocolatey == 'true' && needs.resolve.outputs.track == 'stable' }}
+        env:
+          ID: ${{ needs.resolve.outputs.chocolatey_id }}
+        run: |
+          set -eu
+          go tool spine package chocolatey --tag "$TAG" --out "$RUNNER_TEMP/packages"
+          python3 -c 'import sys, xml.etree.ElementTree as et; et.parse(sys.argv[1])' "$RUNNER_TEMP/packages/chocolatey/$ID.nuspec"
       - name: Dry-run the npm package
         if: ${{ needs.resolve.outputs.npm == 'true' }}
         run: go tool spine package npm --tag "$TAG" --out "$RUNNER_TEMP/packages"
@@ -388,6 +408,62 @@ jobs:
             git -C tap pull --rebase origin main
           done
           echo "::error::Could not push $NAME $version to $TAP."
+          exit 1
+
+  # The package downloads the release archives at install time, so it is pushed
+  # after the release job has made them public. choco only runs on Windows.
+  chocolatey:
+    needs: [resolve, release]
+    if: ${{ inputs.publish && needs.resolve.outputs.chocolatey == 'true' && needs.resolve.outputs.track == 'stable' }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Render and pack the package
+        shell: pwsh
+        env:
+          ID: ${{ needs.resolve.outputs.chocolatey_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go tool spine package chocolatey --tag $env:TAG
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path dist/nupkg | Out-Null
+          choco pack "dist/packages/chocolatey/$env:ID.nuspec" --output-directory dist/nupkg --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # The community repository answers 409 Conflict for an approved version, so
+      # a re-run skips the push. A version still in moderation accepts the push again.
+      - name: Push unless this version is already on Chocolatey
+        shell: pwsh
+        env:
+          ID: ${{ needs.resolve.outputs.chocolatey_id }}
+          CHOCOLATEY_API_KEY: ${{ secrets.chocolatey-api-key }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nupkg = @(Get-ChildItem -Path dist/nupkg -Filter '*.nupkg')
+          if ($nupkg.Count -ne 1) { throw "Expected one .nupkg in dist/nupkg, found $($nupkg.Count)" }
+          $nupkg = $nupkg[0].FullName
+          $output = choco push $nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY --no-progress 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Output $output
+          if ($code -eq 0) { exit 0 }
+          if ($output -match '\b409\b') {
+            Write-Output "$env:ID $env:TAG is already on Chocolatey. Nothing to push."
+            exit 0
+          }
+          Write-Output "::error::Could not push $env:ID $env:TAG to Chocolatey."
           exit 1
 
   # npm trusted publishing (OIDC) replaces a stored token, so id-token: write is

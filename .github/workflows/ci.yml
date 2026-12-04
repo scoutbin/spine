@@ -233,6 +233,45 @@ jobs:
 
           brew test example
 
+  # The package points at the local archives and installs from a local source.
+  chocolatey:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Install, run and uninstall from a local source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $base = ([uri](Resolve-Path dist).Path).AbsoluteUri
+          go run ./cmd/spine --manifest $env:MANIFEST package chocolatey --tag $env:CI_TAG --dist dist --out packages --base-url $base
+          New-Item -ItemType Directory -Path nupkg | Out-Null
+          choco pack packages/chocolatey/scoutbin-example.nuspec --output-directory nupkg --no-progress
+          choco install scoutbin-example --source (Resolve-Path nupkg).Path --yes --no-progress
+
+          $line = example --version
+          Write-Output $line
+          if ($line -notlike "example $env:CI_TAG (commit *") { throw 'example printed an unexpected version line' }
+          if ((xmpl --version) -ne $line) { throw 'xmpl --version differs from example --version' }
+
+          choco uninstall scoutbin-example --yes --no-progress
+          foreach ($name in 'example', 'xmpl') {
+            if (Get-Command $name -ErrorAction SilentlyContinue) { throw "$name is still on PATH after the uninstall" }
+          }
+
   install-sh:
     name: install.sh (${{ matrix.os }})
     needs: build
@@ -932,8 +971,9 @@ jobs:
           # pnpm 10 links global bins into PNPM_HOME, later versions into PNPM_HOME/bin.
           PATH="$home:$home/bin:$PATH"
 
+          # pnpm 10 prints "Ignored build scripts", pnpm 12 prints "Packages awaiting approval".
           pnpm add -g "$TARBALL" 2>&1 | tee "$RUNNER_TEMP/pnpm-add.log"
-          grep -qF "Ignored build scripts" "$RUNNER_TEMP/pnpm-add.log" || fail "pnpm did not report the skipped install script"
+          grep -qE "Ignored build scripts|Packages awaiting approval" "$RUNNER_TEMP/pnpm-add.log" || fail "pnpm did not report the skipped install script"
 
           rc=0
           out=$(example --version 2>&1) || rc=$?

@@ -52,7 +52,7 @@ Each tool has one `spine.json` at the repository root. The binary, the dev CLI a
 | `channels.homebrew.tap`  | no       | `owner/homebrew-suffix`. Enables Homebrew. The formula is `owner/suffix/name` in lower case                                       |
 | `channels.npm.package`   | no       | npm package name, optionally scoped, lower case, at most 214 characters. Enables npm                                              |
 | `channels.action`        | no       | `true` generates `action.yml`                                                                                                     |
-| `channels.chocolatey.id` | no       | Validated, but no channel uses it yet                                                                                             |
+| `channels.chocolatey.id` | no       | Chocolatey package id, lower-case letters, digits, dots and hyphens. Enables Chocolatey                                           |
 
 These values are derived from `name`, so they have no fields of their own:
 
@@ -70,6 +70,7 @@ Each channel makes the alias available as follows:
 - `install.sh` creates a relative symlink named `<alias>` that points to `<name>`. If anything else already exists at that path, the installer keeps it, prints a warning and exits 0. A rerun leaves a correct link alone.
 - `install.ps1` copies the binary to `<alias>.exe` next to `<name>.exe`. Each run overwrites the copy.
 - Homebrew links the alias with `install_symlink`.
+- Chocolatey copies the binary to `<alias>.exe` in the package directory. Chocolatey creates a shim for it and removes it on uninstall.
 - npm adds a second `bin` entry that points to the same binary, so a global install creates both commands.
 - The GitHub Action gets the alias from the installers. `outputs.path` still points to the canonical executable.
 - Release archives are unchanged and contain only the canonical binary.
