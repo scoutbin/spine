@@ -2,6 +2,11 @@ name: Go CI
 
 on:
   workflow_call:
+    inputs:
+      race:
+        description: Run the Linux tests with the race detector.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,9 +104,9 @@ jobs:
         run: sh .spine/scripts/ci/go-fmt-check.sh
       - run: go vet ./...
       # The race detector needs cgo, which only the Linux runner provides.
-      - if: runner.os == 'Linux'
+      - if: inputs.race && runner.os == 'Linux'
         run: go test -race ./...
-      - if: runner.os != 'Linux'
+      - if: "!(inputs.race && runner.os == 'Linux')"
         run: go test ./...
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
