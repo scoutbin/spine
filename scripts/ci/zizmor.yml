@@ -2,3 +2,6 @@ rules:
   # The suggested `$/` form for local workflow calls is rejected by actionlint.
   self-repository:
     disable: true
+  # Spine refs carry Go pseudo-version comments, which match no tag.
+  ref-version-mismatch:
+    disable: true

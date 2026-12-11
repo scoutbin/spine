@@ -38,7 +38,9 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .spine
-          sparse-checkout: scripts/ci/zizmor.sh
+          sparse-checkout: |
+            scripts/ci/zizmor.sh
+            scripts/ci/zizmor.yml
           sparse-checkout-cone-mode: false
           persist-credentials: false
       # Findings print to the log: SARIF upload needs Advanced Security, which

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs a checksum-verified zizmor and audits the workflows of the current
-# repository. Linux x86-64 only. Online audits read GH_TOKEN when it is set.
+# repository with the shared config. Linux x86-64 only. Online audits read
+# GH_TOKEN when it is set.
 set -eu
 
 version=1.33.1
@@ -15,4 +16,4 @@ curl -fsSL --proto '=https' --tlsv1.2 -o "$dir/$archive" \
 echo "$sha256  $archive" | (cd "$dir" && sha256sum -c -)
 tar -xzf "$dir/$archive" -C "$dir" zizmor
 
-"$dir/zizmor" --color=always -- .github/workflows
+"$dir/zizmor" --color=always --config "$(dirname "$0")/zizmor.yml" -- .github/workflows
