@@ -55,80 +55,44 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: false
       - name: Read the manifest and assert the spine contract
         id: manifest
-        run: |
-          set -eu
-          manifest=$(go tool spine manifest)
-          contract=$(printf '%s\n' "$manifest" | sed -n 's/^contract=//p')
-          if [ "$contract" != "$SPINE_CONTRACT" ]; then
-            echo "::error::spine contract is '$contract', this workflow expects '$SPINE_CONTRACT': bump the spine workflow ref and go.mod together"
-            exit 1
-          fi
-          printf '%s\n' "$manifest" >> "$GITHUB_OUTPUT"
+        run: bash .spine/scripts/release/resolve.sh manifest
       - name: Classify the tag
         id: classify
-        run: |
-          set -eu
-          classified=$(go tool spine classify "$TAG") || {
-            echo "::error::Tag '$TAG' is not a release tag."
-            exit 1
-          }
-          {
-            printf '%s\n' "$classified"
-            echo "commit=$(git rev-parse HEAD)"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .spine/scripts/release/resolve.sh classify
       - name: Read the release notes from CHANGELOG.md
         id: notes
-        run: |
-          set -eu
-          notes=$(go tool spine notes "$TAG") || {
-            echo "::error::CHANGELOG.md has no section for '$TAG'. Release with 'go tool spine change', which writes the section, commits it and tags it. If '$TAG' was pushed without a section, release the next tag instead."
-            exit 1
-          }
-          if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
-            echo "::error::The CHANGELOG.md section for '$TAG' is empty."
-            exit 1
-          fi
-          printf '%s\n' "$notes"
-          delimiter="notes_$(openssl rand -hex 16)"
-          {
-            echo "notes<<$delimiter"
-            printf '%s\n' "$notes"
-            echo "$delimiter"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .spine/scripts/release/resolve.sh notes
       - name: Require the Homebrew tap app credentials
         if: ${{ inputs.publish && steps.manifest.outputs.homebrew == 'true' && steps.classify.outputs.track == 'stable' }}
         env:
           TAP_APP_CLIENT_ID: ${{ inputs.homebrew-tap-app-client-id }}
           TAP_APP_PRIVATE_KEY: ${{ secrets.homebrew-tap-app-private-key }}
-        run: |
-          [ -n "$TAP_APP_CLIENT_ID" ] || { echo "::error::The homebrew-tap-app-client-id input is not set"; exit 1; }
-          [ -n "$TAP_APP_PRIVATE_KEY" ] || { echo "::error::The homebrew-tap-app-private-key secret is not set"; exit 1; }
+        run: bash .spine/scripts/release/preflight.sh homebrew-credentials
       - name: Require the Chocolatey API key
         if: ${{ inputs.publish && steps.manifest.outputs.chocolatey == 'true' && steps.classify.outputs.track == 'stable' }}
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.chocolatey-api-key }}
-        run: |
-          [ -n "$CHOCOLATEY_API_KEY" ] || { echo "::error::The chocolatey-api-key secret is not set"; exit 1; }
+        run: bash .spine/scripts/release/preflight.sh chocolatey-credentials
       - name: Refuse an already published release
         if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          published=$(gh api --paginate "repos/$GH_REPO/releases" |
-            jq -s --arg tag "$TAG" '[.[][] | select(.tag_name == $tag and .draft == false)] | length')
-          if [ "$published" -gt 0 ]; then
-            echo "::error::Release $TAG is already published. \"Re-run all jobs\" would rebuild different bytes. Use \"Re-run failed jobs\" on the original run to recover."
-            exit 1
-          fi
-
+        run: bash .spine/scripts/release/preflight.sh unpublished
   build:
     needs: resolve
     runs-on: ubuntu-24.04
@@ -140,6 +104,14 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -147,13 +119,7 @@ jobs:
       - run: go test ./...
       - run: go tool spine dist --version "$TAG"
       - name: Verify checksums
-        working-directory: dist
-        run: |
-          sha256sum -c checksums.txt
-          # One archive per release target (3 OS x 2 arch) plus checksums.txt.
-          test "$(wc -l < checksums.txt)" -eq 6
-          # shellcheck disable=SC2012
-          test "$(ls -1 | wc -l)" -eq 7
+        run: bash .spine/scripts/release/build.sh verify-dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -164,19 +130,13 @@ jobs:
         if: ${{ needs.resolve.outputs.homebrew == 'true' && needs.resolve.outputs.track == 'stable' }}
         env:
           NAME: ${{ needs.resolve.outputs.name }}
-        run: |
-          set -eu
-          go tool spine package homebrew --tag "$TAG" --out "$RUNNER_TEMP/packages"
-          ruby -c "$RUNNER_TEMP/packages/homebrew/$NAME.rb"
+        run: bash .spine/scripts/release/build.sh homebrew
       # Chocolatey carries stable releases only and rejects every other track.
       - name: Dry-run the Chocolatey package
         if: ${{ needs.resolve.outputs.chocolatey == 'true' && needs.resolve.outputs.track == 'stable' }}
         env:
           ID: ${{ needs.resolve.outputs.chocolatey_id }}
-        run: |
-          set -eu
-          go tool spine package chocolatey --tag "$TAG" --out "$RUNNER_TEMP/packages"
-          python3 -c 'import sys, xml.etree.ElementTree as et; et.parse(sys.argv[1])' "$RUNNER_TEMP/packages/chocolatey/$ID.nuspec"
+        run: bash .spine/scripts/release/build.sh chocolatey
       - name: Dry-run the npm package
         if: ${{ needs.resolve.outputs.npm == 'true' }}
         run: go tool spine package npm --tag "$TAG" --out "$RUNNER_TEMP/packages"
@@ -216,114 +176,20 @@ jobs:
       COMMIT: ${{ needs.resolve.outputs.commit }}
       NOTES: ${{ needs.resolve.outputs.notes }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
       - name: Create or complete the release
-        run: |
-          set -euo pipefail
-          export LC_ALL=C
-
-          (cd dist && sha256sum -c checksums.txt)
-
-          fail() { echo "::error::$1"; exit 1; }
-          in_list() {
-            local item
-            for item in "${@:2}"; do
-              [ "$item" = "$1" ] && return 0
-            done
-            return 1
-          }
-          uploaded() {
-            gh release view "$TAG" --json assets \
-              --jq '.assets[] | select(.state == "uploaded") | .name' | sort
-          }
-
-          expected_names=$({ awk '{print $2}' dist/checksums.txt; echo checksums.txt; } | sort)
-          # shellcheck disable=SC2012
-          [ "$(ls -1 dist | sort)" = "$expected_names" ] ||
-            fail "Files in dist/ differ from the archives listed in checksums.txt plus checksums.txt itself"
-          mapfile -t expected <<<"$expected_names"
-
-          case "$PRERELEASE" in
-            true) release_flags=(--prerelease --latest=false) ;;
-            false) release_flags=(--prerelease=false --latest) ;;
-            *) fail "Unknown prerelease value '$PRERELEASE' for $TAG" ;;
-          esac
-
-          tagged=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
-          [ "$tagged" = "$COMMIT" ] ||
-            fail "Tag $TAG points at $tagged, not the built commit $COMMIT. The tag moved after the build."
-
-          matches=$(gh api --paginate "repos/$GH_REPO/releases" |
-            jq -s --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')
-          case "$(jq length <<<"$matches")" in
-            0)
-              notes_file="$RUNNER_TEMP/notes.md"
-              printf '%s\n' "$NOTES" > "$notes_file"
-              gh release create "$TAG" --draft --notes-file "$notes_file" --verify-tag "${release_flags[@]}"
-              is_draft=true
-              ;;
-            1)
-              is_draft=$(jq -r '.[0].draft' <<<"$matches")
-              ;;
-            *)
-              fail "More than one release exists for $TAG"
-              ;;
-          esac
-
-          if [ "$is_draft" = true ]; then
-            # Drop half-uploaded assets left by a failed run so they are uploaded again.
-            stale_names=$(gh release view "$TAG" --json assets \
-              --jq '.assets[] | select(.state != "uploaded") | .name')
-            if [ -n "$stale_names" ]; then
-              while read -r name; do
-                gh release delete-asset "$TAG" "$name" --yes
-              done <<<"$stale_names"
-            fi
-          fi
-
-          present_names=$(uploaded)
-          present=()
-          [ -z "$present_names" ] || mapfile -t present <<<"$present_names"
-          mkdir existing
-          for name in "${present[@]}"; do
-            in_list "$name" "${expected[@]}" || fail "Release $TAG has unexpected asset $name"
-            gh release download "$TAG" --pattern "$name" --dir existing
-            if ! cmp -s "dist/$name" "existing/$name"; then
-              sha256sum "dist/$name" "existing/$name"
-              if [ "$is_draft" = true ]; then
-                hint="The draft is stale. Delete the draft release and re-run."
-              else
-                hint="Use \"Re-run failed jobs\" on the original run."
-              fi
-              fail "Asset $name on release $TAG differs from this build. \"Re-run all jobs\" rebuilds different bytes. $hint Refusing to overwrite it."
-            fi
-          done
-
-          missing=()
-          for name in "${expected[@]}"; do
-            in_list "$name" "${present[@]}" || missing+=("dist/$name")
-          done
-
-          if [ "${#missing[@]}" -gt 0 ]; then
-            [ "$is_draft" = true ] || fail "Published release $TAG is missing ${#missing[@]} asset(s). Refusing to modify a published release."
-            gh release upload "$TAG" "${missing[@]}"
-          fi
-
-          [ "$(uploaded)" = "$(printf '%s\n' "${expected[@]}")" ] ||
-            fail "Release $TAG does not hold exactly the expected assets"
-
-          if [ "$is_draft" = true ]; then
-            gh release edit "$TAG" --draft=false "${release_flags[@]}"
-          fi
-          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false ] ||
-            fail "Release $TAG is still a draft"
-          [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = "$PRERELEASE" ] ||
-            fail "Release $TAG does not have the prerelease flag $PRERELEASE"
-          echo "Release $TAG is published with all ${#expected[@]} assets."
-
+        run: bash .spine/scripts/release/publish-release.sh
   homebrew:
     needs: [resolve, release]
     if: ${{ inputs.publish && needs.resolve.outputs.homebrew == 'true' && needs.resolve.outputs.track == 'stable' }}
@@ -335,6 +201,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/release/
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -350,11 +224,7 @@ jobs:
         id: tap
         env:
           TAP: ${{ needs.resolve.outputs.homebrew_tap }}
-        run: |
-          {
-            echo "owner=${TAP%%/*}"
-            echo "repository=${TAP#*/}"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .spine/scripts/release/homebrew.sh split-tap
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: app-token
         with:
@@ -370,46 +240,7 @@ jobs:
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           TAP: ${{ needs.resolve.outputs.homebrew_tap }}
           NAME: ${{ needs.resolve.outputs.name }}
-        run: |
-          set -euo pipefail
-          formula="$NAME.rb"
-          rendered="dist/packages/homebrew/$formula"
-          ruby -c "$rendered"
-          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$rendered")
-          [ -n "$version" ] || { echo "::error::$rendered has no version line"; exit 1; }
-
-          # The token reaches git through a credential helper, so it is never in the remote URL or on disk.
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0=credential.https://github.com.helper
-          # The single quotes are deliberate: git's shell expands $GH_TOKEN when the helper runs, so it stays out of the config.
-          # shellcheck disable=SC2016
-          export GIT_CONFIG_VALUE_0='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
-          export GIT_TERMINAL_PROMPT=0
-
-          git clone --branch main "https://github.com/$TAP.git" tap
-          if grep -qx "  version \"$version\"" "tap/Formula/$formula" 2>/dev/null; then
-            echo "The tap already has $NAME $version. Nothing to push."
-            exit 0
-          fi
-
-          mkdir -p tap/Formula
-          cp "$rendered" "tap/Formula/$formula"
-          bot="${APP_SLUG}[bot]"
-          bot_id=$(gh api "/users/$bot" --jq .id) || bot_id=""
-          [ -n "$bot_id" ] || { echo "::error::The bot user lookup failed for app $APP_SLUG"; exit 1; }
-          git -C tap config user.name "$bot"
-          git -C tap config user.email "$bot_id+$bot@users.noreply.github.com"
-          git -C tap add "Formula/$formula"
-          git -C tap commit -m "$NAME $version"
-          for attempt in 1 2 3 4 5; do
-            git -C tap push origin HEAD:refs/heads/main && exit 0
-            echo "The push was rejected (attempt $attempt). Rebasing onto the tap."
-            sleep $((attempt * 2))
-            git -C tap pull --rebase origin main
-          done
-          echo "::error::Could not push $NAME $version to $TAP."
-          exit 1
-
+        run: bash .spine/scripts/release/homebrew.sh push
   # The package downloads the release archives at install time, so it is pushed
   # after the release job has made them public. choco only runs on Windows.
   chocolatey:
@@ -424,6 +255,14 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -436,13 +275,7 @@ jobs:
         shell: pwsh
         env:
           ID: ${{ needs.resolve.outputs.chocolatey_id }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          go tool spine package chocolatey --tag $env:TAG
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Path dist/nupkg | Out-Null
-          choco pack "dist/packages/chocolatey/$env:ID.nuspec" --output-directory dist/nupkg --no-progress
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: .spine/scripts/release/chocolatey.ps1 pack
       # The community repository answers 409 Conflict for an approved version, so
       # a re-run skips the push. A version still in moderation accepts the push again.
       - name: Push unless this version is already on Chocolatey
@@ -450,22 +283,7 @@ jobs:
         env:
           ID: ${{ needs.resolve.outputs.chocolatey_id }}
           CHOCOLATEY_API_KEY: ${{ secrets.chocolatey-api-key }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $nupkg = @(Get-ChildItem -Path dist/nupkg -Filter '*.nupkg')
-          if ($nupkg.Count -ne 1) { throw "Expected one .nupkg in dist/nupkg, found $($nupkg.Count)" }
-          $nupkg = $nupkg[0].FullName
-          $output = choco push $nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY --no-progress 2>&1 | Out-String
-          $code = $LASTEXITCODE
-          Write-Output $output
-          if ($code -eq 0) { exit 0 }
-          if ($output -match '\b409\b') {
-            Write-Output "$env:ID $env:TAG is already on Chocolatey. Nothing to push."
-            exit 0
-          }
-          Write-Output "::error::Could not push $env:ID $env:TAG to Chocolatey."
-          exit 1
-
+        run: .spine/scripts/release/chocolatey.ps1 push
   # npm trusted publishing (OIDC) replaces a stored token, so id-token: write is
   # granted to this job only. The package installs from the release archives, which
   # the release job has made public.
@@ -485,19 +303,21 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
       # job.workflow_* is spine at the SHA the caller pins, so the Node version is spine's, not the caller's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: .spine
-          sparse-checkout: .node-version
+          sparse-checkout: |
+            .node-version
+            scripts/release/
           sparse-checkout-cone-mode: false
           persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .spine/.node-version
@@ -507,11 +327,7 @@ jobs:
       - name: Install npm
         env:
           NPM_VERSION: "11.21.1"
-        run: |
-          set -eu
-          npm install -g "npm@$NPM_VERSION"
-          node --version
-          npm --version
+        run: bash .spine/scripts/release/npm.sh install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
@@ -519,45 +335,6 @@ jobs:
       - name: Render the package
         run: go tool spine package npm --tag "$TAG"
       - name: Publish unless this version is already on npm
-        run: |
-          set -euo pipefail
-          fail() { echo "::error::$1"; exit 1; }
-          name=$(node -p "require('./dist/packages/npm/package.json').name")
-          version=$(node -p "require('./dist/packages/npm/package.json').version")
-          err=$(mktemp)
-          if found=$(npm view "$name@$version" version 2>"$err"); then
-            [ "$found" = "$version" ] || fail "npm view $name@$version printed '$found'."
-            echo "$name@$version is already on npm. Nothing to publish."
-          else
-            grep -q 'npm error code E404' "$err" || {
-              cat "$err" >&2
-              fail "Could not look up $name@$version on npm."
-            }
-            npm publish ./dist/packages/npm --tag "$DIST_TAG"
-          fi
+        run: bash .spine/scripts/release/npm.sh publish
       - name: Reconcile dist-tags
-        run: |
-          set -euo pipefail
-          fail() { echo "::error::$1"; exit 1; }
-          name=$(node -p "require('./dist/packages/npm/package.json').name")
-
-          err=$(mktemp)
-          if ! versions=$(npm view "$name" versions --json 2>"$err"); then
-            grep -q 'npm error code E404' "$err" || {
-              cat "$err" >&2
-              fail "Could not read the versions of $name."
-            }
-            echo "$name is not listed on npm yet. Publish set the dist-tag."
-            exit 0
-          fi
-
-          dist_tags=$(npm view "$name" dist-tags --json) || fail "Could not read the dist-tags of $name."
-          changes=$(go tool spine dist-tags "$TAG" --versions "$versions" --dist-tags "$dist_tags") ||
-            fail "Could not work out the dist-tag changes."
-          if [ -z "$changes" ]; then
-            echo "The dist-tags are up to date."
-            exit 0
-          fi
-          while IFS='=' read -r dist_tag target; do
-            npm dist-tag add "$name@$target" "$dist_tag" </dev/null
-          done <<<"$changes"
+        run: bash .spine/scripts/release/npm.sh reconcile
