@@ -1,0 +1,43 @@
+name: Security
+
+on:
+  workflow_call:
+  # Advisories land between commits, so spine rechecks itself every night.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Repositories without go.mod skip the steps below and the job passes.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: hashFiles('go.mod') != ''
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: hashFiles('go.mod') != ''
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  pnpm-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Repositories without pnpm-lock.yaml skip the steps below and the job passes.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        if: hashFiles('pnpm-lock.yaml') != ''
+        with:
+          install: false
+      - if: hashFiles('pnpm-lock.yaml') != ''
+        run: pnpm audit --audit-level high
