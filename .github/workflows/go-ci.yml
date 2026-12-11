@@ -10,6 +10,8 @@ env:
   SPINE_CONTRACT: "3"
   CI_TAG: v0.0.0-ci
 
+# Cache writes are limited to pushes to main so a pull request can never seed
+# the cache that later runs restore.
 jobs:
   contract:
     runs-on: ubuntu-24.04
@@ -18,18 +20,38 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # In a reusable workflow, files resolve to the caller. job.workflow_* points
+      # at spine at the commit the caller pinned, so spine owns the CI scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/ci/go-*.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go
         with:
           go-version-file: go.mod
           cache: false
+      - id: paths
+        shell: bash
+        run: sh .spine/scripts/ci/go-cache-paths.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-contract-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-contract-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
       - name: Assert spine contract
-        run: |
-          manifest=$(go tool spine manifest)
-          contract=$(printf '%s\n' "$manifest" | sed -n 's/^contract=//p')
-          if [ "$contract" != "$SPINE_CONTRACT" ]; then
-            echo "::error::spine contract is '$contract', this workflow expects '$SPINE_CONTRACT': bump the spine workflow ref and go.mod together"
-            exit 1
-          fi
+        shell: bash
+        run: sh .spine/scripts/ci/go-contract.sh "$SPINE_CONTRACT"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-contract-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
 
   test:
     name: test (${{ matrix.os }})
@@ -39,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-26, windows-2025]
     steps:
       # gofmt rejects CRLF, which Git for Windows checks out by default.
       - name: Check out with LF line endings
@@ -48,21 +70,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # In a reusable workflow, files resolve to the caller. job.workflow_* points
+      # at spine at the commit the caller pinned, so spine owns the CI scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/ci/go-*.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go
         with:
           go-version-file: go.mod
           cache: false
+      - id: paths
+        shell: bash
+        run: sh .spine/scripts/ci/go-cache-paths.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
       - name: gofmt
         shell: bash
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "Unformatted files:"
-            echo "$unformatted"
-            exit 1
-          fi
+        run: sh .spine/scripts/ci/go-fmt-check.sh
       - run: go vet ./...
-      - run: go test ./...
+      # The race detector needs cgo, which only the Linux runner provides.
+      - if: runner.os == 'Linux'
+        run: go test -race ./...
+      - if: runner.os != 'Linux'
+        run: go test ./...
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
 
   # A CI version (v0.0.0-ci) exercises the build only. The release workflow
   # builds its own dist/ from the tag.
@@ -74,17 +119,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # In a reusable workflow, files resolve to the caller. job.workflow_* points
+      # at spine at the commit the caller pinned, so spine owns the CI scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/ci/go-*.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go
         with:
           go-version-file: go.mod
           cache: false
+      - id: paths
+        shell: bash
+        run: sh .spine/scripts/ci/go-cache-paths.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-dist-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-dist-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
       - run: go tool spine dist --version "$CI_TAG"
       - name: Verify checksums
-        working-directory: dist
-        run: |
-          sha256sum -c checksums.txt
-          # One archive per release target: 3 OS x 2 arch.
-          test "$(wc -l < checksums.txt)" -eq 6
+        shell: bash
+        # One archive per release target: 3 OS x 2 arch.
+        run: sh .spine/scripts/ci/go-verify-checksums.sh dist 6
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-dist-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
 
   generated:
     needs: contract
@@ -94,8 +162,72 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # In a reusable workflow, files resolve to the caller. job.workflow_* points
+      # at spine at the commit the caller pinned, so spine owns the CI scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/ci/go-*.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go
         with:
           go-version-file: go.mod
           cache: false
+      - id: paths
+        shell: bash
+        run: sh .spine/scripts/ci/go-cache-paths.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-generated-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-generated-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
       - run: go tool spine gen --check
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-generated-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+
+  lint:
+    needs: contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # In a reusable workflow, files resolve to the caller. job.workflow_* points
+      # at spine at the commit the caller pinned, so spine owns the CI scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .spine
+          sparse-checkout: scripts/ci/go-*.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        id: go
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: paths
+        shell: bash
+        run: sh .spine/scripts/ci/go-cache-paths.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.paths }}
+          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
