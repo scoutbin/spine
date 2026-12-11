@@ -85,10 +85,10 @@ func (a *App) Run(args []string, cmds ...*cli.Command) int {
 	return root.Execute(args, a.LookupEnv, a.Stdout, a.Stderr)
 }
 
-// Commands returns the built-in commands.
 // builtinGroup lists the built-in commands apart from the tool's own in help.
 const builtinGroup = "General commands"
 
+// Commands returns the built-in commands.
 func (a *App) Commands() []*cli.Command {
 	return []*cli.Command{
 		{Name: "version", Group: builtinGroup, Summary: "Print version, commit, build time and OS/arch", Run: a.version},

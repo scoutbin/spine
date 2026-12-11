@@ -1,6 +1,7 @@
 package release
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 )
@@ -67,9 +68,9 @@ func Compare(a, b string) int {
 // Compare orders v and other by semver precedence and returns -1, 0 or 1.
 func (v Version) Compare(other Version) int {
 	for _, c := range []int{
-		compareUint(v.Major, other.Major),
-		compareUint(v.Minor, other.Minor),
-		compareUint(v.Patch, other.Patch),
+		cmp.Compare(v.Major, other.Major),
+		cmp.Compare(v.Minor, other.Minor),
+		cmp.Compare(v.Patch, other.Patch),
 	} {
 		if c != 0 {
 			return c
@@ -92,7 +93,7 @@ func comparePre(a, b []string) int {
 			return c
 		}
 	}
-	return compareUint(uint64(len(a)), uint64(len(b)))
+	return cmp.Compare(len(a), len(b))
 }
 
 func compareIdentifier(a, b string) int {
@@ -101,26 +102,16 @@ func compareIdentifier(a, b string) int {
 	case numA && numB:
 		// Identifiers have no leading zeros, so length then bytes orders them
 		// numerically without overflowing.
-		if c := compareUint(uint64(len(a)), uint64(len(b))); c != 0 {
+		if c := cmp.Compare(len(a), len(b)); c != 0 {
 			return c
 		}
-		return strings.Compare(a, b)
+		return cmp.Compare(a, b)
 	case numA:
 		return -1
 	case numB:
 		return 1
 	}
-	return strings.Compare(a, b)
-}
-
-func compareUint(a, b uint64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
+	return cmp.Compare(a, b)
 }
 
 func validIdentifiers(s string, rejectNumericLeadingZero bool) bool {

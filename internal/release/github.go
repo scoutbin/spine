@@ -73,6 +73,13 @@ func (c Client) ReleaseTags(ctx context.Context) ([]string, error) {
 	return tags, nil
 }
 
+func (c Client) httpClient() *http.Client {
+	if c.HTTP == nil {
+		return http.DefaultClient
+	}
+	return c.HTTP
+}
+
 // getJSON GETs path from the API and decodes the response into out.
 func (c Client) getJSON(ctx context.Context, path string, out any) error {
 	if c.Tool.Repo == "" {
@@ -85,10 +92,6 @@ func (c Client) getJSON(ctx context.Context, path string, out any) error {
 	if base == "" {
 		base = defaultAPIBase
 	}
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(base, "/")+path, nil)
 	if err != nil {
@@ -100,7 +103,7 @@ func (c Client) getJSON(ctx context.Context, path string, out any) error {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 
-	resp, err := httpClient.Do(req)
+	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return err
 	}
@@ -132,10 +135,6 @@ func (c Client) OpenAsset(ctx context.Context, tag, asset string) (io.ReadCloser
 	if c.DownloadBase != "" {
 		url = strings.TrimSuffix(c.DownloadBase, "/") + "/" + tag + "/" + asset
 	}
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -143,7 +142,7 @@ func (c Client) OpenAsset(ctx context.Context, tag, asset string) (io.ReadCloser
 	}
 	req.Header.Set("User-Agent", c.Tool.Name)
 
-	resp, err := httpClient.Do(req)
+	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return nil, 0, err
 	}

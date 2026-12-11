@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -164,7 +165,7 @@ func (r *Root) commandNames() []string {
 }
 
 func scopeOf(globals, local []Flag) []Flag {
-	return append(append([]Flag{}, globals...), local...)
+	return slices.Concat(globals, local)
 }
 
 func isFlagToken(tok string) bool { return len(tok) > 1 && tok[0] == '-' && tok != "--" }

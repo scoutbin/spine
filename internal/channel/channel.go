@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/scoutbin/spine/internal/manifest"
@@ -40,9 +41,9 @@ func Detect(path, goos string, isRelease bool) Channel {
 	segments := strings.Split(p, "/")
 
 	switch {
-	case hasSegment(segments, "cellar") || hasSegment(segments, "caskroom"):
+	case slices.Contains(segments, "cellar") || slices.Contains(segments, "caskroom"):
 		return Homebrew
-	case hasSegment(segments, "node_modules"):
+	case slices.Contains(segments, "node_modules"):
 		return NPM
 	case isRelease && goos != "windows":
 		return InstallSh
@@ -52,13 +53,4 @@ func Detect(path, goos string, isRelease bool) Channel {
 
 func normalize(path string) string {
 	return strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
-}
-
-func hasSegment(segments []string, name string) bool {
-	for _, s := range segments {
-		if s == name {
-			return true
-		}
-	}
-	return false
 }
