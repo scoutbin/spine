@@ -130,7 +130,7 @@ func TestMustLoad(t *testing.T) {
 
 func TestDerived(t *testing.T) {
 	demo := testutil.Tool()
-	scout := spine.MustLoad([]byte(`{"name":"scout","repo":"acme/scout","summary":"s","license":"MIT","channels":{"homebrew":{"tap":"Acme/homebrew-Tools_x"}}}`))
+	widget := spine.MustLoad([]byte(`{"name":"widget","repo":"acme/widget","summary":"s","license":"MIT","channels":{"homebrew":{"tap":"Acme/homebrew-Tools_x"}}}`))
 	aliased := spine.MustLoad([]byte(`{"name":"demo","alias":"dm","repo":"scoutbin/demo","summary":"s","license":"l"}`))
 	noTap := spine.MustLoad([]byte(`{"name":"pin","repo":"scoutbin/pin","summary":"s","license":"l"}`))
 	testcases := []struct {
@@ -141,7 +141,7 @@ func TestDerived(t *testing.T) {
 	}{
 		{"binary unix", demo, func(t spine.Tool) string { return t.BinaryName("linux") }, "demo"},
 		{"binary windows", demo, func(t spine.Tool) string { return t.BinaryName("windows") }, "demo.exe"},
-		{"binary follows name", scout, func(t spine.Tool) string { return t.BinaryName("windows") }, "scout.exe"},
+		{"binary follows name", widget, func(t spine.Tool) string { return t.BinaryName("windows") }, "widget.exe"},
 		{"alias binary unix", aliased, func(t spine.Tool) string { return t.AliasBinaryName("linux") }, "dm"},
 		{"alias binary windows", aliased, func(t spine.Tool) string { return t.AliasBinaryName("windows") }, "dm.exe"},
 		{"alias binary without alias", demo, func(t spine.Tool) string { return t.AliasBinaryName("windows") }, ""},
@@ -149,16 +149,16 @@ func TestDerived(t *testing.T) {
 		{"archive without v", demo, func(t spine.Tool) string { return t.ArchiveName("1.2.3", "linux", "arm64") }, "demo_1.2.3_linux_arm64.tar.gz"},
 		{"archive windows zip", demo, func(t spine.Tool) string { return t.ArchiveName("v1.2.3-rc.1", "windows", "arm64") }, "demo_1.2.3-rc.1_windows_arm64.zip"},
 		{"env version", demo, func(t spine.Tool) string { return t.EnvVar("VERSION") }, "DEMO_VERSION"},
-		{"env follows name", scout, func(t spine.Tool) string { return t.EnvVar("TRACK") }, "SCOUT_TRACK"},
+		{"env follows name", widget, func(t spine.Tool) string { return t.EnvVar("TRACK") }, "WIDGET_TRACK"},
 		{"install dir unix", demo, func(t spine.Tool) string { return t.InstallDir("linux") }, "~/.local/bin"},
 		{"install dir windows", demo, func(t spine.Tool) string { return t.InstallDir("windows") }, `%LOCALAPPDATA%\demo\bin`},
 		{"formula class", demo, func(t spine.Tool) string { return t.FormulaClass() }, "Demo"},
-		{"formula class follows name", scout, func(t spine.Tool) string { return t.FormulaClass() }, "Scout"},
+		{"formula class follows name", widget, func(t spine.Tool) string { return t.FormulaClass() }, "Widget"},
 		{"homebrew formula", demo, func(t spine.Tool) string { return t.HomebrewFormula() }, "scoutbin/tap/demo"},
-		{"homebrew formula is lower-cased", scout, func(t spine.Tool) string { return t.HomebrewFormula() }, "acme/tools_x/scout"},
+		{"homebrew formula is lower-cased", widget, func(t spine.Tool) string { return t.HomebrewFormula() }, "acme/tools_x/widget"},
 		{"homebrew formula without tap", noTap, func(t spine.Tool) string { return t.HomebrewFormula() }, ""},
 		{"package owner", demo, func(t spine.Tool) string { return t.PackageOwner() }, "scoutbin"},
-		{"package owner follows repo", scout, func(t spine.Tool) string { return t.PackageOwner() }, "acme"},
+		{"package owner follows repo", widget, func(t spine.Tool) string { return t.PackageOwner() }, "acme"},
 	}
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
