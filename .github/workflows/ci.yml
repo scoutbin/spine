@@ -258,7 +258,7 @@ jobs:
       - name: Stage release mirror
         run: bash scripts/ci/npm-e2e.sh stage_mirror
       - name: Install from the tarball
-        run: npm install -g --prefix "$RUNNER_TEMP/npm-global" "$TARBALL"
+        run: npm install -g --prefix "$RUNNER_TEMP/npm-global" "$TARBALL" # zizmor: ignore[adhoc-packages] installs the package under test
       - name: Version, info, upgrade hint and exit code
         run: bash scripts/ci/npm-e2e.sh version_and_info
       - name: A bad checksum fails the install and leaves no binary

@@ -1,0 +1,4 @@
+rules:
+  # The suggested `$/` form for local workflow calls is rejected by actionlint.
+  self-repository:
+    disable: true
